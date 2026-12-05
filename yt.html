@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="referrer" content="strict-origin-when-cross-origin">
+<style>html,body{margin:0;padding:0;background:#000;overflow:hidden;width:100%;height:100%}#p{width:100%;height:100%;border:0}</style></head>
+<body><div id="p"></div>
+<script>
+var player, ready = false, pending = null;
+function send(m) { try { parent.postMessage(JSON.stringify(m), '*'); } catch (e) {} }
+function load(id, start) { player.loadVideoById({ videoId: id, startSeconds: start || 0 }); }
+window.onYouTubeIframeAPIReady = function () {
+  player = new YT.Player('p', {
+    width: '100%', height: '100%', host: 'https://www.youtube-nocookie.com',
+    playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1, iv_load_policy: 3, playsinline: 1, cc_load_policy: 0, enablejsapi: 1 },
+    events: {
+      onReady: function () { ready = true; send({ ev: 'ready' }); if (pending) { load(pending.id, pending.start); pending = null; } },
+      onStateChange: function (e) { send({ ev: 'state', state: e.data }); },
+      onError: function (e) { send({ ev: 'error', code: e.data }); }
+    }
+  });
+};
+window.addEventListener('message', function (e) {
+  var m; try { m = JSON.parse(e.data); } catch (x) { return; }
+  if (!m || !m.cmd) return;
+  if (m.cmd === 'load') { if (ready) load(m.id, m.start); else pending = m; return; }
+  if (!ready) return;
+  if (m.cmd === 'play') player.playVideo();
+  else if (m.cmd === 'pause') player.pauseVideo();
+  else if (m.cmd === 'stop') player.stopVideo();
+  else if (m.cmd === 'seek') player.seekTo(m.t, true);
+});
+setInterval(function () {
+  if (ready && player.getCurrentTime) send({ ev: 'tick', t: player.getCurrentTime() || 0, d: player.getDuration() || 0 });
+}, 1000);
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body></html>
